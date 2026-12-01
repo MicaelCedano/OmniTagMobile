@@ -144,9 +144,16 @@ pub fn render_label(data: &LabelData, logo: Option<&RgbaImage>, dpi: f32) -> Rgb
 
     // 1. Logo
     if let Some(logo) = logo {
-        let max_w = width - 2 * side_margin;
-        let max_h = (0.28 * height as f32) as u32;
-        let (tw, th) = thumbnail_size(logo.width(), logo.height(), max_w, max_h);
+        // El tamaño se calcula en el diseño de referencia (300 DPI) y se escala,
+        // así el logo mide lo mismo en la vista previa, el PDF y la impresión.
+        let (ref_w, ref_h) = (LABEL_WIDTH_IN * 300.0, LABEL_HEIGHT_IN * 300.0);
+        let max_w = (ref_w - 2.0 * (0.15 * 300.0)) as u32;
+        let max_h = (0.28 * ref_h) as u32;
+        let (bw, bh) = thumbnail_size(logo.width(), logo.height(), max_w, max_h);
+        let (tw, th) = (
+            ((bw as f32 * s).round() as u32).max(1),
+            ((bh as f32 * s).round() as u32).max(1),
+        );
         let resized = if (tw, th) == logo.dimensions() {
             logo.clone()
         } else {
@@ -232,6 +239,20 @@ mod tests {
         assert_eq!(img.get_pixel(600, 100).0, [255, 0, 0]);
         assert_eq!(img.get_pixel(20, 100).0, [255, 255, 255]);
         assert_eq!(img.get_pixel(600, 300).0, [255, 255, 255]);
+    }
+
+    #[test]
+    fn logo_mide_lo_mismo_a_cualquier_dpi() {
+        // Logo pequeño (no se reduce): a 600 DPI debe ocupar el doble de píxeles.
+        let logo = RgbaImage::from_pixel(200, 100, image::Rgba([255, 0, 0, 255]));
+        let count = |dpi| {
+            render_label(&LabelData::default(), Some(&logo), dpi)
+                .pixels()
+                .filter(|p| p.0 == [255, 0, 0])
+                .count()
+        };
+        assert_eq!(count(PREVIEW_DPI), 200 * 100);
+        assert_eq!(count(PRINT_DPI), 400 * 200);
     }
 
     #[test]

@@ -178,7 +178,8 @@ pub async fn shutdown(udid: &str) -> Result<(), IdeviceError> {
     let mut last = None;
     for _ in 0..3 {
         let devices = list_usb_udids().await?;
-        let Some(dev) = devices.iter().find(|d| d.udid == udid).or(devices.first()) else {
+        // Solo el equipo indicado: nunca apagar otro iPhone conectado.
+        let Some(dev) = devices.iter().find(|d| d.udid == udid) else {
             return Err(IdeviceError::DeviceNotFound);
         };
         match DiagnosticsRelayClient::connect(&provider(dev)).await {
