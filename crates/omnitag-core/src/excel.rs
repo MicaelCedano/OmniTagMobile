@@ -48,7 +48,13 @@ impl Cell {
             Cell::Empty => String::new(),
             Cell::Text(s) => s.clone(),
             Cell::Number(n) => format_number(*n),
-            Cell::Bool(b) => if *b { "True".into() } else { "False".into() },
+            Cell::Bool(b) => {
+                if *b {
+                    "True".into()
+                } else {
+                    "False".into()
+                }
+            }
         }
     }
 }
@@ -120,7 +126,9 @@ impl Sheet {
     }
 
     fn imei_of(&self, row: &[Cell]) -> String {
-        row.first().map(|c| c.as_text().trim().to_string()).unwrap_or_default()
+        row.first()
+            .map(|c| c.as_text().trim().to_string())
+            .unwrap_or_default()
     }
 }
 
@@ -134,7 +142,11 @@ pub struct ExcelStore {
 impl ExcelStore {
     /// Abre el archivo, creándolo con las columnas base si no existe.
     pub fn open(path: impl Into<PathBuf>) -> Result<Self, ExcelError> {
-        let mut store = ExcelStore { path: path.into(), sheet: Sheet::empty(), loaded_mtime: None };
+        let mut store = ExcelStore {
+            path: path.into(),
+            sheet: Sheet::empty(),
+            loaded_mtime: None,
+        };
         store.ensure_file_exists()?;
         store.reload()?;
         Ok(store)
@@ -142,7 +154,11 @@ impl ExcelStore {
 
     /// Crea un Excel nuevo vacío (sobrescribe si ya existe).
     pub fn create_new(path: impl Into<PathBuf>) -> Result<Self, ExcelError> {
-        let mut store = ExcelStore { path: path.into(), sheet: Sheet::empty(), loaded_mtime: None };
+        let mut store = ExcelStore {
+            path: path.into(),
+            sheet: Sheet::empty(),
+            loaded_mtime: None,
+        };
         store.save()?;
         Ok(store)
     }
@@ -160,7 +176,9 @@ impl ExcelStore {
     }
 
     fn mtime(&self) -> Option<SystemTime> {
-        std::fs::metadata(&self.path).and_then(|m| m.modified()).ok()
+        std::fs::metadata(&self.path)
+            .and_then(|m| m.modified())
+            .ok()
     }
 
     /// Recarga desde disco si el archivo cambió fuera de la app.
@@ -178,21 +196,36 @@ impl ExcelStore {
             self.loaded_mtime = None;
             return Ok(());
         }
-        let mut wb = open_workbook_auto(&self.path).map_err(|e| ExcelError::Other(e.to_string()))?;
-        let name = wb.sheet_names().first().cloned().unwrap_or_else(|| "Sheet1".into());
-        let range = wb.worksheet_range(&name).map_err(|e| ExcelError::Other(e.to_string()))?;
+        let mut wb =
+            open_workbook_auto(&self.path).map_err(|e| ExcelError::Other(e.to_string()))?;
+        let name = wb
+            .sheet_names()
+            .first()
+            .cloned()
+            .unwrap_or_else(|| "Sheet1".into());
+        let range = wb
+            .worksheet_range(&name)
+            .map_err(|e| ExcelError::Other(e.to_string()))?;
 
         let mut rows_iter = range.rows();
         let headers: Vec<String> = rows_iter
             .next()
-            .map(|r| r.iter().map(|c| data_to_cell(c).as_text().trim().to_string()).collect())
+            .map(|r| {
+                r.iter()
+                    .map(|c| data_to_cell(c).as_text().trim().to_string())
+                    .collect()
+            })
             .unwrap_or_default();
         let rows: Vec<Vec<Cell>> = rows_iter
             .map(|r| r.iter().map(data_to_cell).collect::<Vec<_>>())
             .filter(|r: &Vec<Cell>| r.iter().any(|c| *c != Cell::Empty))
             .collect();
 
-        let mut sheet = Sheet { name, headers, rows };
+        let mut sheet = Sheet {
+            name,
+            headers,
+            rows,
+        };
         if sheet.headers.iter().all(|h| h.is_empty()) {
             sheet.headers = BASE_COLUMNS.iter().map(|s| s.to_string()).collect();
         }
@@ -205,12 +238,14 @@ impl ExcelStore {
     fn save(&mut self) -> Result<(), ExcelError> {
         let mut wb = Workbook::new();
         let ws = wb.add_worksheet();
-        ws.set_name(&self.sheet.name).map_err(|e| ExcelError::Other(e.to_string()))?;
+        ws.set_name(&self.sheet.name)
+            .map_err(|e| ExcelError::Other(e.to_string()))?;
         let bold = Format::new().set_bold();
         let xl = |e: rust_xlsxwriter::XlsxError| ExcelError::Other(e.to_string());
 
         for (c, h) in self.sheet.headers.iter().enumerate() {
-            ws.write_string_with_format(0, c as u16, h, &bold).map_err(xl)?;
+            ws.write_string_with_format(0, c as u16, h, &bold)
+                .map_err(xl)?;
         }
         for (r, row) in self.sheet.rows.iter().enumerate() {
             let r = (r + 1) as u32;
@@ -219,10 +254,18 @@ impl ExcelStore {
                 match cell {
                     Cell::Empty => {}
                     // El IMEI siempre como texto (evita notación científica en Excel).
-                    Cell::Number(n) if c == 0 => { ws.write_string(r, c, format_number(*n)).map_err(xl)?; }
-                    Cell::Number(n) => { ws.write_number(r, c, *n).map_err(xl)?; }
-                    Cell::Text(s) => { ws.write_string(r, c, s).map_err(xl)?; }
-                    Cell::Bool(b) => { ws.write_boolean(r, c, *b).map_err(xl)?; }
+                    Cell::Number(n) if c == 0 => {
+                        ws.write_string(r, c, format_number(*n)).map_err(xl)?;
+                    }
+                    Cell::Number(n) => {
+                        ws.write_number(r, c, *n).map_err(xl)?;
+                    }
+                    Cell::Text(s) => {
+                        ws.write_string(r, c, s).map_err(xl)?;
+                    }
+                    Cell::Bool(b) => {
+                        ws.write_boolean(r, c, *b).map_err(xl)?;
+                    }
                 }
             }
         }
@@ -246,7 +289,12 @@ impl ExcelStore {
             return Err(ExcelError::InvalidImei(imei.to_string()));
         }
         self.refresh_if_changed()?;
-        if self.sheet.rows.iter().any(|r| self.sheet.imei_of(r) == imei) {
+        if self
+            .sheet
+            .rows
+            .iter()
+            .any(|r| self.sheet.imei_of(r) == imei)
+        {
             return Err(ExcelError::Duplicate(imei.to_string()));
         }
         let mut row = vec![
@@ -267,7 +315,12 @@ impl ExcelStore {
     pub fn update_model(&mut self, imei: &str, new_model: &str) -> Result<bool, ExcelError> {
         self.refresh_if_changed()?;
         let imei = imei.trim();
-        let Some(idx) = self.sheet.rows.iter().position(|r| self.sheet.imei_of(r) == imei) else {
+        let Some(idx) = self
+            .sheet
+            .rows
+            .iter()
+            .position(|r| self.sheet.imei_of(r) == imei)
+        else {
             return Ok(false);
         };
         let model_col = self.sheet.col("Modelo").unwrap_or(2);
@@ -289,8 +342,12 @@ impl ExcelStore {
         let imei = imei.trim();
         let before = self.sheet.rows.clone();
         let sheet = &self.sheet;
-        let kept: Vec<Vec<Cell>> =
-            sheet.rows.iter().filter(|r| sheet.imei_of(r) != imei).cloned().collect();
+        let kept: Vec<Vec<Cell>> = sheet
+            .rows
+            .iter()
+            .filter(|r| sheet.imei_of(r) != imei)
+            .cloned()
+            .collect();
         if kept.len() == before.len() {
             return Ok(false);
         }
@@ -328,7 +385,11 @@ fn data_to_cell(d: &Data) -> Cell {
         Data::Empty => Cell::Empty,
         Data::String(s) => {
             // pandas escribía NaN como celda vacía, pero por si acaso:
-            if s == "nan" { Cell::Empty } else { Cell::Text(s.clone()) }
+            if s == "nan" {
+                Cell::Empty
+            } else {
+                Cell::Text(s.clone())
+            }
         }
         Data::Float(f) => Cell::Number(*f),
         Data::Int(i) => Cell::Number(*i as f64),
@@ -364,10 +425,24 @@ mod tests {
         let mut s = ExcelStore::open(&path).unwrap();
         assert_eq!(s.count(), 0);
 
-        assert_eq!(s.register("356789012345678", "iPhone 15 Black 128GB", "Apple").unwrap(), 1);
-        assert_eq!(s.register("356789012345679", "Galaxy S24", "Samsung").unwrap(), 2);
-        assert!(matches!(s.register("356789012345678", "x", "Apple"), Err(ExcelError::Duplicate(_))));
-        assert!(matches!(s.register("123", "x", "Apple"), Err(ExcelError::InvalidImei(_))));
+        assert_eq!(
+            s.register("356789012345678", "iPhone 15 Black 128GB", "Apple")
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            s.register("356789012345679", "Galaxy S24", "Samsung")
+                .unwrap(),
+            2
+        );
+        assert!(matches!(
+            s.register("356789012345678", "x", "Apple"),
+            Err(ExcelError::Duplicate(_))
+        ));
+        assert!(matches!(
+            s.register("123", "x", "Apple"),
+            Err(ExcelError::InvalidImei(_))
+        ));
 
         assert!(s.update_model("356789012345678", "iPhone 15 Pro").unwrap());
         assert!(!s.update_model("000000000000000", "x").unwrap());
@@ -408,9 +483,21 @@ mod tests {
 
         let mut wb = open_workbook_auto(&path).unwrap();
         let range = wb.worksheet_range("Sheet1").unwrap();
-        let header: Vec<String> = range.rows().next().unwrap().iter().map(|d| d.to_string()).collect();
+        let header: Vec<String> = range
+            .rows()
+            .next()
+            .unwrap()
+            .iter()
+            .map(|d| d.to_string())
+            .collect();
         assert_eq!(header, vec!["IMEI", "Marca", "Modelo", "Precio"]);
-        let first: Vec<String> = range.rows().nth(1).unwrap().iter().map(|d| d.to_string()).collect();
+        let first: Vec<String> = range
+            .rows()
+            .nth(1)
+            .unwrap()
+            .iter()
+            .map(|d| d.to_string())
+            .collect();
         assert_eq!(first, vec!["356789012345678", "", "iPhone 12", "250.5"]);
     }
 }

@@ -11,7 +11,10 @@ pub fn latest_release_url() -> String {
 
 /// "v4.5.9" -> [4, 5, 9]. Texto inválido -> [0, 0, 0].
 pub fn parse_version(v: &str) -> Vec<u32> {
-    let clean: String = v.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
+    let clean: String = v
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
     let parts: Option<Vec<u32>> = clean.split('.').map(|p| p.parse().ok()).collect();
     parts.unwrap_or_else(|| vec![0, 0, 0])
 }
@@ -51,7 +54,10 @@ pub struct UpdateInfo {
 }
 
 /// Analiza la respuesta de `releases/latest`; devuelve `Some` si hay versión más nueva.
-pub fn check_release(json: &str, current_version: &str) -> Result<Option<UpdateInfo>, serde_json::Error> {
+pub fn check_release(
+    json: &str,
+    current_version: &str,
+) -> Result<Option<UpdateInfo>, serde_json::Error> {
     let rel: GhRelease = serde_json::from_str(json)?;
     let mut tag = rel.tag_name.clone();
     if !tag.chars().any(|c| c.is_ascii_digit()) {
@@ -59,10 +65,16 @@ pub fn check_release(json: &str, current_version: &str) -> Result<Option<UpdateI
             tag = n.clone();
         }
     }
-    if !is_newer(tag.trim_start_matches('v'), current_version.trim_start_matches('v')) {
+    if !is_newer(
+        tag.trim_start_matches('v'),
+        current_version.trim_start_matches('v'),
+    ) {
         return Ok(None);
     }
-    let exe = rel.assets.iter().find(|a| a.name.to_lowercase().ends_with(".exe"));
+    let exe = rel
+        .assets
+        .iter()
+        .find(|a| a.name.to_lowercase().ends_with(".exe"));
     Ok(Some(UpdateInfo {
         version_tag: tag,
         changelog: rel.body.unwrap_or_default(),

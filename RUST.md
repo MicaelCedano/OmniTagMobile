@@ -1,0 +1,58 @@
+# OmniTag Mobile 5 (Rust)
+
+Reescritura completa de OmniTag Mobile en Rust. Mantiene el mismo flujo de
+trabajo de la versión 4.x (Python) y es compatible con sus archivos:
+`etiqueta_config.json` y los Excel de registro existentes se siguen usando tal cual.
+
+## Qué hace (igual que 4.x)
+
+- Detecta iPhone/iPad por USB (usbmuxd + lockdown) y Android por ADB.
+- Obtiene marca, modelo comercial, IMEI, color y capacidad.
+- Muestra la vista previa de la etiqueta 4x3" (logo, modelo, IMEI y código de barras Code 128).
+- Guarda la etiqueta en PDF e imprime en silencio (SumatraPDF si está, o impresión directa de Windows).
+- Registra cada equipo en Excel (IMEI, Marca, Modelo), con búsqueda, edición y borrado.
+- Auto-imprimir al conectar y apagar el equipo al terminar.
+- Se actualiza sola desde GitHub Releases.
+
+## Mejoras
+
+- **Un solo `OmniTagMobile.exe`** sin Python, sin `updater.exe` y con `adb` incluido. Arranca al instante.
+- **Etiqueta idéntica** a la de 4.x (verificada píxel a píxel), y ahora la vista previa, el PDF y la
+  impresión salen del mismo dibujo. El PDF y la impresión van a 600 DPI (antes 300).
+- **Colores en el modelo**: ya no se rompen nombres como "Redmi" o "Motorola" al quitar colores.
+- **Android sin autorizar**: ahora avisa "Permitir depuración por USB" (antes no se detectaba).
+- **iPhone olvidado** (se restableció o se quitó la confianza): se vuelve a emparejar solo.
+- **Excel más rápido y seguro**: caché en memoria, conserva columnas extra, el IMEI siempre como texto
+  y si el archivo está abierto no se pierde nada.
+- **Aviso de IMEI**: comprueba el dígito de control (Luhn) sin bloquear.
+- **iPhone18,4** se muestra como "iPhone Air" (4.x decía "iPhone 17 Plus").
+- Las opciones "Auto-Imprimir" y "Apagar al Terminar" se recuerdan entre sesiones.
+
+## Requisitos en Windows
+
+- Para iPhone: el servicio de Apple ("Dispositivos Apple" de la Microsoft Store o iTunes), igual que antes.
+- Para Android: nada extra, `adb` va dentro del .exe.
+- SumatraPDF es opcional.
+
+## Estructura
+
+```
+crates/
+  omnitag-core/     lógica: modelos, Excel, etiqueta, código de barras, PDF, config, actualizaciones
+  omnitag-devices/  detección iOS (idevice) y Android (cliente ADB propio)
+  omnitag-app/      interfaz egui, impresión y actualizador -> OmniTagMobile.exe
+```
+
+## Compilar
+
+```
+cargo test --workspace
+cargo build --release -p omnitag-app      # target/release/OmniTagMobile(.exe)
+```
+
+Para incluir `adb` dentro del .exe, apunta `OMNITAG_ADB_DIR` a una carpeta `platform-tools`
+antes de compilar. El workflow `.github/workflows/rust.yml` lo hace solo y publica el .exe en
+cada tag `v*`.
+
+La versión Python (`omnitag_mobile.py`) sigue en el repositorio hasta que la versión Rust se
+valide con equipos reales.

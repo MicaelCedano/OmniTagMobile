@@ -38,7 +38,11 @@ impl DeviceInfo {
 
     /// IMEI o, si no hay, número de serie.
     pub fn imei_or_serial(&self) -> &str {
-        if self.imei.is_empty() { &self.serial_number } else { &self.imei }
+        if self.imei.is_empty() {
+            &self.serial_number
+        } else {
+            &self.imei
+        }
     }
 }
 

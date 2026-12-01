@@ -37,7 +37,9 @@ impl DeviceMonitor {
         std::thread::Builder::new()
             .name("monitor-dispositivos".into())
             .spawn(move || {
-                let rt = tokio::runtime::Builder::new_current_thread().enable_all().build();
+                let rt = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build();
                 let Ok(rt) = rt else {
                     let _ = tx.send(DeviceEvent::Log("No se pudo iniciar el monitor".into()));
                     return;
@@ -52,7 +54,10 @@ impl DeviceMonitor {
                 while flag.load(Ordering::Relaxed) {
                     let next = rt.block_on(poll_once(&seen, &mut usbmux_warned, &emit));
                     if let Some(next) = next {
-                        if next == Seen::Nothing && seen != Seen::Nothing && !emit(DeviceEvent::Disconnected) {
+                        if next == Seen::Nothing
+                            && seen != Seen::Nothing
+                            && !emit(DeviceEvent::Disconnected)
+                        {
                             break;
                         }
                         seen = next;
@@ -110,8 +115,8 @@ async fn poll_once(
 
     // 2. Android
     // ADB es síncrono; en este runtime de un solo hilo bloquear es aceptable.
-    match adb::devices() {
-        Ok(list) => {
+    if let Ok(list) = adb::devices() {
+        {
             if let Some(d) = list.iter().find(|d| d.is_ready()) {
                 if *seen == Seen::Connected(d.serial.clone()) {
                     return None;
@@ -134,13 +139,15 @@ async fn poll_once(
                 return Some(Seen::Trust(d.serial.clone()));
             }
         }
-        Err(_) => {}
     }
     Some(Seen::Nothing)
 }
 
 /// Apaga el dispositivo en un hilo aparte (no bloquea la interfaz).
-pub fn shutdown_device(info: DeviceInfo, on_done: impl FnOnce(Result<(), String>) + Send + 'static) {
+pub fn shutdown_device(
+    info: DeviceInfo,
+    on_done: impl FnOnce(Result<(), String>) + Send + 'static,
+) {
     std::thread::spawn(move || {
         let res = match info.platform {
             Platform::Android => adb::shutdown(&info.udid).map_err(|e| e.to_string()),
@@ -148,7 +155,10 @@ pub fn shutdown_device(info: DeviceInfo, on_done: impl FnOnce(Result<(), String>
                 .enable_all()
                 .build()
                 .map_err(|e| e.to_string())
-                .and_then(|rt| rt.block_on(ios::shutdown(&info.udid)).map_err(|e| e.to_string())),
+                .and_then(|rt| {
+                    rt.block_on(ios::shutdown(&info.udid))
+                        .map_err(|e| e.to_string())
+                }),
         };
         on_done(res);
     });

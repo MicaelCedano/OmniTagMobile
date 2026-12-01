@@ -5,15 +5,55 @@ use std::sync::LazyLock;
 
 /// Colores que se eliminan del modelo al imprimir la etiqueta.
 pub static COLORES_PARA_REMOVER: &[&str] = &[
-    "BLACK", "WHITE", "SILVER", "GOLD", "ROSE GOLD", "SPACE GRAY", "SPACE BLACK",
-    "GRAPHITE", "MIDNIGHT", "STARLIGHT", "RED", "PRODUCT RED", "BLUE", "SIERRA BLUE",
-    "PACIFIC BLUE", "PINK", "GREEN", "MIDNIGHT GREEN", "YELLOW", "PURPLE",
-    "DEEP PURPLE", "TITANIUM", "NATURAL TITANIUM", "BLUE TITANIUM", "WHITE TITANIUM",
-    "BLACK TITANIUM", "GRAY", "CORAL", "TEAL", "ULTRAMARINE", "DESERT TITANIUM",
-    "NEGRO", "BLANCO", "PLATA", "PLATEADO", "DORADO", "ORO", "ROJO", "AZUL",
-    "VERDE", "AMARILLO", "ROSA", "PURPURA", "MORADO", "GRIS", "GRIS ESPACIAL",
+    "BLACK",
+    "WHITE",
+    "SILVER",
+    "GOLD",
+    "ROSE GOLD",
+    "SPACE GRAY",
+    "SPACE BLACK",
+    "GRAPHITE",
+    "MIDNIGHT",
+    "STARLIGHT",
+    "RED",
+    "PRODUCT RED",
+    "BLUE",
+    "SIERRA BLUE",
+    "PACIFIC BLUE",
+    "PINK",
+    "GREEN",
+    "MIDNIGHT GREEN",
+    "YELLOW",
+    "PURPLE",
+    "DEEP PURPLE",
+    "TITANIUM",
+    "NATURAL TITANIUM",
+    "BLUE TITANIUM",
+    "WHITE TITANIUM",
+    "BLACK TITANIUM",
+    "GRAY",
+    "CORAL",
+    "TEAL",
+    "ULTRAMARINE",
+    "DESERT TITANIUM",
+    "NEGRO",
+    "BLANCO",
+    "PLATA",
+    "PLATEADO",
+    "DORADO",
+    "ORO",
+    "ROJO",
+    "AZUL",
+    "VERDE",
+    "AMARILLO",
+    "ROSA",
+    "PURPURA",
+    "MORADO",
+    "GRIS",
+    "GRIS ESPACIAL",
     // Añadidos en la versión Rust (colores de la tabla de iPhone que faltaban).
-    "ALPINE GREEN", "ULTRAMARINE",
+    "ALPINE GREEN",
+    "ULTRAMARINE",
 ];
 
 /// Colapsa espacios repetidos y recorta.
@@ -95,21 +135,39 @@ mod tests {
 
     #[test]
     fn quita_colores_completos() {
-        assert_eq!(strip_colors_for_print("IPHONE 15 PRO NATURAL TITANIUM 256GB"), "IPHONE 15 PRO 256GB");
-        assert_eq!(strip_colors_for_print("IPHONE 13 PRODUCT RED 128GB"), "IPHONE 13 128GB");
-        assert_eq!(strip_colors_for_print("IPHONE 11 ROSE GOLD 64GB"), "IPHONE 11 64GB");
+        assert_eq!(
+            strip_colors_for_print("IPHONE 15 PRO NATURAL TITANIUM 256GB"),
+            "IPHONE 15 PRO 256GB"
+        );
+        assert_eq!(
+            strip_colors_for_print("IPHONE 13 PRODUCT RED 128GB"),
+            "IPHONE 13 128GB"
+        );
+        assert_eq!(
+            strip_colors_for_print("IPHONE 11 ROSE GOLD 64GB"),
+            "IPHONE 11 64GB"
+        );
         assert_eq!(strip_colors_for_print("Galaxy S23 Negro"), "Galaxy S23");
     }
 
     #[test]
     fn no_rompe_nombres_que_contienen_colores() {
-        assert_eq!(strip_colors_for_print("REDMI NOTE 13 BLUE"), "REDMI NOTE 13");
-        assert_eq!(strip_colors_for_print("MOTOROLA EDGE 40"), "MOTOROLA EDGE 40");
+        assert_eq!(
+            strip_colors_for_print("REDMI NOTE 13 BLUE"),
+            "REDMI NOTE 13"
+        );
+        assert_eq!(
+            strip_colors_for_print("MOTOROLA EDGE 40"),
+            "MOTOROLA EDGE 40"
+        );
     }
 
     #[test]
     fn quita_marca_repetida() {
-        assert_eq!(strip_repeated_brand("Samsung Galaxy S24", "Samsung"), "Galaxy S24");
+        assert_eq!(
+            strip_repeated_brand("Samsung Galaxy S24", "Samsung"),
+            "Galaxy S24"
+        );
         assert_eq!(strip_repeated_brand("Google Pixel 8", "Google"), "Pixel 8");
         assert_eq!(strip_repeated_brand("Xiaomi 13", "Xiaomi"), "Xiaomi 13");
         assert_eq!(strip_repeated_brand("SamsungX", "Samsung"), "SamsungX");

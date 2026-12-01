@@ -80,7 +80,9 @@ fn read_status(stream: &mut TcpStream) -> io::Result<()> {
             let msg = read_len_prefixed(stream).unwrap_or_default();
             Err(io::Error::other(format!("adb: {msg}")))
         }
-        other => Err(io::Error::other(format!("adb: respuesta inesperada {other:?}"))),
+        other => Err(io::Error::other(format!(
+            "adb: respuesta inesperada {other:?}"
+        ))),
     }
 }
 
@@ -99,7 +101,10 @@ pub fn parse_devices(text: &str) -> Vec<AdbDevice> {
     text.lines()
         .filter_map(|l| {
             let mut parts = l.split_whitespace();
-            Some(AdbDevice { serial: parts.next()?.to_string(), state: parts.next()?.to_string() })
+            Some(AdbDevice {
+                serial: parts.next()?.to_string(),
+                state: parts.next()?.to_string(),
+            })
         })
         .collect()
 }
@@ -146,7 +151,8 @@ pub fn read_device(serial: &str) -> io::Result<DeviceInfo> {
     let model_code = getprop(serial, "ro.product.model").unwrap_or_default();
     let product_name = android::resolve_android_name(&brand, &model_code, |p| getprop(serial, p));
     let serial_number = getprop(serial, "ro.serialno").unwrap_or_else(|| serial.to_string());
-    let imei = android::find_imei(|cmd| shell_opt(serial, cmd)).unwrap_or_else(|| serial_number.clone());
+    let imei =
+        android::find_imei(|cmd| shell_opt(serial, cmd)).unwrap_or_else(|| serial_number.clone());
     let capacity = shell_opt(serial, "df -h /data")
         .and_then(|out| android::capacity_from_df(&out))
         .unwrap_or_default();

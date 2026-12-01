@@ -23,7 +23,9 @@ pub enum IosProbe {
     /// No hay ningún iPhone/iPad conectado por USB.
     None,
     /// Hay un dispositivo pero falta pulsar "Confiar" (o está bloqueado con código).
-    TrustNeeded { udid: String },
+    TrustNeeded {
+        udid: String,
+    },
     Info(DeviceInfo),
 }
 
@@ -50,8 +52,17 @@ fn as_text(v: &Value) -> Option<String> {
     }
 }
 
-async fn get_text(lockdown: &mut LockdownClient, key: &str, domain: Option<&str>) -> Option<String> {
-    lockdown.get_value(Some(key), domain).await.ok().as_ref().and_then(as_text)
+async fn get_text(
+    lockdown: &mut LockdownClient,
+    key: &str,
+    domain: Option<&str>,
+) -> Option<String> {
+    lockdown
+        .get_value(Some(key), domain)
+        .await
+        .ok()
+        .as_ref()
+        .and_then(as_text)
 }
 
 fn is_trust_error(e: &IdeviceError) -> bool {
@@ -84,7 +95,11 @@ async fn ensure_paired(dev: &UsbmuxdDevice) -> Result<PairingFile, IdeviceError>
 pub async fn read_device(dev: &UsbmuxdDevice) -> Result<IosProbe, IdeviceError> {
     let pf = match ensure_paired(dev).await {
         Ok(pf) => pf,
-        Err(e) if is_trust_error(&e) => return Ok(IosProbe::TrustNeeded { udid: dev.udid.clone() }),
+        Err(e) if is_trust_error(&e) => {
+            return Ok(IosProbe::TrustNeeded {
+                udid: dev.udid.clone(),
+            })
+        }
         Err(e) => return Err(e),
     };
 
@@ -95,17 +110,27 @@ pub async fn read_device(dev: &UsbmuxdDevice) -> Result<IosProbe, IdeviceError> 
             if let Ok(mut mux) = UsbmuxdConnection::default().await {
                 let _ = mux.delete_pair_record(&dev.udid).await;
             }
-            return Ok(IosProbe::TrustNeeded { udid: dev.udid.clone() });
+            return Ok(IosProbe::TrustNeeded {
+                udid: dev.udid.clone(),
+            });
         }
         if is_trust_error(&e) {
-            return Ok(IosProbe::TrustNeeded { udid: dev.udid.clone() });
+            return Ok(IosProbe::TrustNeeded {
+                udid: dev.udid.clone(),
+            });
         }
         return Err(e);
     }
 
-    let product_type = get_text(&mut lockdown, "ProductType", None).await.unwrap_or_default();
-    let device_class = get_text(&mut lockdown, "DeviceClass", None).await.unwrap_or_default();
-    let serial = get_text(&mut lockdown, "SerialNumber", None).await.unwrap_or_default();
+    let product_type = get_text(&mut lockdown, "ProductType", None)
+        .await
+        .unwrap_or_default();
+    let device_class = get_text(&mut lockdown, "DeviceClass", None)
+        .await
+        .unwrap_or_default();
+    let serial = get_text(&mut lockdown, "SerialNumber", None)
+        .await
+        .unwrap_or_default();
     let mut imei = get_text(&mut lockdown, "InternationalMobileEquipmentIdentity", None).await;
     if imei.is_none() {
         imei = get_text(&mut lockdown, "MobileEquipmentIdentifier", None).await;

@@ -91,7 +91,8 @@ pub static SAMSUNG_BASE_MAPPING: &[(&str, &str)] = &[
     ("SM-A035", "Samsung Galaxy A03"),
 ];
 
-const SAMSUNG_BARE_PREFIXES: &[&str] = &["S9", "F7", "F9", "G9", "N9", "A0", "A1", "A2", "A3", "A5"];
+const SAMSUNG_BARE_PREFIXES: &[&str] =
+    &["S9", "F7", "F9", "G9", "N9", "A0", "A1", "A2", "A3", "A5"];
 
 /// Resuelve el nombre comercial de un Android.
 ///
@@ -106,7 +107,9 @@ pub fn resolve_android_name(
     let mut model_upper = model_code.trim().to_uppercase();
 
     if !model_upper.starts_with("SM-")
-        && SAMSUNG_BARE_PREFIXES.iter().any(|p| model_upper.starts_with(p))
+        && SAMSUNG_BARE_PREFIXES
+            .iter()
+            .any(|p| model_upper.starts_with(p))
     {
         model_upper = format!("SM-{model_upper}");
     }
@@ -142,7 +145,10 @@ pub fn resolve_android_name(
 pub fn capitalize(s: &str) -> String {
     let mut chars = s.chars();
     match chars.next() {
-        Some(first) => first.to_uppercase().chain(chars.flat_map(|c| c.to_lowercase())).collect(),
+        Some(first) => first
+            .to_uppercase()
+            .chain(chars.flat_map(|c| c.to_lowercase()))
+            .collect(),
         None => String::new(),
     }
 }
@@ -150,7 +156,10 @@ pub fn capitalize(s: &str) -> String {
 /// Decodifica la salida `Result: Parcel(...)` de `service call iphonesubinfo`.
 pub fn decode_parcel_utf16(parcel_output: &str) -> Option<String> {
     static HEX_WORD: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"([0-9a-fA-F]{8})").unwrap());
-    let words: Vec<&str> = HEX_WORD.find_iter(parcel_output).map(|m| m.as_str()).collect();
+    let words: Vec<&str> = HEX_WORD
+        .find_iter(parcel_output)
+        .map(|m| m.as_str())
+        .collect();
     if words.len() < 3 {
         return None;
     }
@@ -202,7 +211,9 @@ pub fn imei_probes() -> Vec<ImeiProbe> {
         )));
     }
     for code in [1, 2, 3, 4] {
-        v.push(ImeiProbe::Parcel(format!("service call iphonesubinfo {code}")));
+        v.push(ImeiProbe::Parcel(format!(
+            "service call iphonesubinfo {code}"
+        )));
     }
     for cmd in [
         "cmd phone get-imei 0 s16 \"com.android.shell\"",
@@ -216,8 +227,14 @@ pub fn imei_probes() -> Vec<ImeiProbe> {
         v.push(ImeiProbe::Dumpsys(cmd.into()));
     }
     for prop in [
-        "gsm.baseband.imei", "ril.imei", "ril.IMEI", "ro.ril.oem_imei",
-        "persist.radio.imei", "gsm.imei1", "gsm.imei", "ril.serialnumber",
+        "gsm.baseband.imei",
+        "ril.imei",
+        "ril.IMEI",
+        "ro.ril.oem_imei",
+        "persist.radio.imei",
+        "gsm.imei1",
+        "gsm.imei",
+        "ril.serialnumber",
     ] {
         v.push(ImeiProbe::Digits(format!("getprop {prop}")));
     }
@@ -245,9 +262,15 @@ pub fn find_imei(shell: impl Fn(&str) -> Option<String>) -> Option<String> {
 pub fn capacity_from_df(df_output: &str) -> Option<String> {
     let last = df_output.trim().lines().last()?;
     let size = last.split_whitespace().nth(1)?;
-    let numeric: String = size.chars().filter(|c| c.is_ascii_digit() || *c == '.').collect();
+    let numeric: String = size
+        .chars()
+        .filter(|c| c.is_ascii_digit() || *c == '.')
+        .collect();
     let gb: f64 = numeric.parse().ok()?;
-    Some(crate::naming::closest_capacity(gb, &[32, 64, 128, 256, 512, 1024]))
+    Some(crate::naming::closest_capacity(
+        gb,
+        &[32, 64, 128, 256, 512, 1024],
+    ))
 }
 
 #[cfg(test)]
@@ -260,17 +283,35 @@ mod tests {
 
     #[test]
     fn samsung_por_prefijo() {
-        assert_eq!(resolve_android_name("Samsung", "SM-S928B", none), "Samsung Galaxy S24 Ultra");
-        assert_eq!(resolve_android_name("Samsung", "F766U", none), "Samsung Galaxy Z Flip7");
-        assert_eq!(resolve_android_name("Samsung", "SM-F966B", none), "Samsung Galaxy Z Fold7");
+        assert_eq!(
+            resolve_android_name("Samsung", "SM-S928B", none),
+            "Samsung Galaxy S24 Ultra"
+        );
+        assert_eq!(
+            resolve_android_name("Samsung", "F766U", none),
+            "Samsung Galaxy Z Flip7"
+        );
+        assert_eq!(
+            resolve_android_name("Samsung", "SM-F966B", none),
+            "Samsung Galaxy Z Fold7"
+        );
     }
 
     #[test]
     fn usa_marketname_y_pixel() {
         let props = |k: &str| (k == "ro.product.marketname").then(|| "Redmi Note 13".to_string());
-        assert_eq!(resolve_android_name("Xiaomi", "23129RAA4G", props), "Redmi Note 13");
-        assert_eq!(resolve_android_name("Google", "Pixel 8", none), "Google Pixel 8");
-        assert_eq!(resolve_android_name("Motorola", "xt2343", none), "Motorola XT2343");
+        assert_eq!(
+            resolve_android_name("Xiaomi", "23129RAA4G", props),
+            "Redmi Note 13"
+        );
+        assert_eq!(
+            resolve_android_name("Google", "Pixel 8", none),
+            "Google Pixel 8"
+        );
+        assert_eq!(
+            resolve_android_name("Motorola", "xt2343", none),
+            "Motorola XT2343"
+        );
     }
 
     #[test]
@@ -285,7 +326,8 @@ mod tests {
             imei_from_dumpsys("  mImei=356789012345678 foo").as_deref(),
             Some("356789012345678")
         );
-        let df = "Filesystem Size Used Avail Use% Mounted on\n/dev/block/dm-50 226G 30G 196G 14% /data";
+        let df =
+            "Filesystem Size Used Avail Use% Mounted on\n/dev/block/dm-50 226G 30G 196G 14% /data";
         assert_eq!(capacity_from_df(df).as_deref(), Some("256GB"));
     }
 

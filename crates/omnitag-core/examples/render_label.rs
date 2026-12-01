@@ -6,7 +6,12 @@ fn main() {
     let args: Vec<String> = std::env::args().collect();
     let out = args.get(1).map(String::as_str).unwrap_or("etiqueta.png");
     let logo = args.get(2).and_then(|p| load_logo(Path::new(p)));
-    let data = LabelData::from_inputs("iPhone 15 Pro Max Natural Titanium 256GB", "356789012345678");
-    render_label(&data, logo.as_ref(), PREVIEW_DPI).save(out).expect("guardar PNG");
+    let data = LabelData::from_inputs(
+        "iPhone 15 Pro Max Natural Titanium 256GB",
+        "356789012345678",
+    );
+    render_label(&data, logo.as_ref(), PREVIEW_DPI)
+        .save(out)
+        .expect("guardar PNG");
     println!("{out}");
 }

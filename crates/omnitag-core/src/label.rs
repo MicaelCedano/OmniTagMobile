@@ -35,7 +35,10 @@ impl LabelData {
     /// Prepara los textos como en v4.x: mayúsculas y sin colores en el modelo.
     pub fn from_inputs(model_input: &str, imei_input: &str) -> Self {
         let model = crate::naming::strip_colors_for_print(&model_input.trim().to_uppercase());
-        LabelData { model, imei: imei_input.trim().to_uppercase() }
+        LabelData {
+            model,
+            imei: imei_input.trim().to_uppercase(),
+        }
     }
 }
 
@@ -106,7 +109,10 @@ fn thumbnail_size(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
         return (w, h);
     }
     let ratio = (max_w as f32 / w as f32).min(max_h as f32 / h as f32);
-    (((w as f32 * ratio).round() as u32).max(1), ((h as f32 * ratio).round() as u32).max(1))
+    (
+        ((w as f32 * ratio).round() as u32).max(1),
+        ((h as f32 * ratio).round() as u32).max(1),
+    )
 }
 
 fn paste_rgba(dst: &mut RgbImage, src: &RgbaImage, x0: i64, y0: i64) {
@@ -197,12 +203,16 @@ mod tests {
 
     #[test]
     fn dimensiones_y_contenido() {
-        let data = LabelData::from_inputs("iPhone 15 Pro Natural Titanium 256GB", "356789012345678");
+        let data =
+            LabelData::from_inputs("iPhone 15 Pro Natural Titanium 256GB", "356789012345678");
         assert_eq!(data.model, "IPHONE 15 PRO 256GB");
         let img = render_label(&data, None, PREVIEW_DPI);
         assert_eq!(img.dimensions(), (1200, 900));
         let dark = img.pixels().filter(|p| p.0[0] < 128).count();
-        assert!(dark > 10_000, "debe haber texto y barras dibujados ({dark})");
+        assert!(
+            dark > 10_000,
+            "debe haber texto y barras dibujados ({dark})"
+        );
 
         let hi = render_label(&data, None, PRINT_DPI);
         assert_eq!(hi.dimensions(), (2400, 1800));
