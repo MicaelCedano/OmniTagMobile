@@ -1,0 +1,5 @@
+[package]
+name="omnitag-devices"
+version.workspace=true
+edition.workspace=true
+[dependencies]

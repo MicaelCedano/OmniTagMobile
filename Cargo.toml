@@ -1,0 +1,22 @@
+[workspace]
+resolver = "2"
+members = ["crates/omnitag-core", "crates/omnitag-devices", "crates/omnitag-app"]
+
+[workspace.package]
+version = "5.0.0"
+edition = "2021"
+authors = ["Micael Cedano"]
+license = "Proprietary"
+repository = "https://github.com/MicaelCedano/OmniTagMobile"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+strip = true
+panic = "abort"
+
+# Dependencias pesadas (imagen, criptografía) optimizadas también en debug:
+# acelera el emparejamiento iOS y el renderizado durante el desarrollo.
+[profile.dev.package."*"]
+opt-level = 2
