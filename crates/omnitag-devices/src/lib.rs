@@ -116,28 +116,26 @@ async fn poll_once(
     // 2. Android
     // ADB es síncrono; en este runtime de un solo hilo bloquear es aceptable.
     if let Ok(list) = adb::devices() {
-        {
-            if let Some(d) = list.iter().find(|d| d.is_ready()) {
-                if *seen == Seen::Connected(d.serial.clone()) {
-                    return None;
-                }
-                return match adb::read_device(&d.serial) {
-                    Ok(info) => {
-                        emit(DeviceEvent::Connected(info));
-                        Some(Seen::Connected(d.serial.clone()))
-                    }
-                    Err(e) => {
-                        emit(DeviceEvent::Log(format!("ADB: {e}")));
-                        None
-                    }
-                };
+        if let Some(d) = list.iter().find(|d| d.is_ready()) {
+            if *seen == Seen::Connected(d.serial.clone()) {
+                return None;
             }
-            if let Some(d) = list.iter().find(|d| d.is_unauthorized()) {
-                if *seen != Seen::Trust(d.serial.clone()) {
-                    emit(DeviceEvent::TrustNeeded(Platform::Android));
+            return match adb::read_device(&d.serial) {
+                Ok(info) => {
+                    emit(DeviceEvent::Connected(info));
+                    Some(Seen::Connected(d.serial.clone()))
                 }
-                return Some(Seen::Trust(d.serial.clone()));
+                Err(e) => {
+                    emit(DeviceEvent::Log(format!("ADB: {e}")));
+                    None
+                }
+            };
+        }
+        if let Some(d) = list.iter().find(|d| d.is_unauthorized()) {
+            if *seen != Seen::Trust(d.serial.clone()) {
+                emit(DeviceEvent::TrustNeeded(Platform::Android));
             }
+            return Some(Seen::Trust(d.serial.clone()));
         }
     }
     Some(Seen::Nothing)
