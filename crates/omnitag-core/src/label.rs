@@ -207,6 +207,16 @@ fn layout(data: &LabelData, logo: Option<&RgbaImage>) -> Layout {
             }
         }
     }
+    // Sin logo: el contenido se centra en vertical en vez de quedar arriba.
+    if out.logo.is_none() {
+        let dy = ((H_PT - t.min(H_PT)) / 2.0 - TOP_PT / 2.0).max(0.0);
+        for line in &mut out.lines {
+            line.1 += dy;
+        }
+        if let Some((_, r)) = &mut out.barcode {
+            r.y += dy;
+        }
+    }
     out
 }
 

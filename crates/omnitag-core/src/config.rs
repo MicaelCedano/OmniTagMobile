@@ -21,6 +21,9 @@ pub struct Config {
     pub auto_print: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub auto_shutdown: Option<bool>,
+    /// Imprimir la etiqueta sin logo.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub no_logo: Option<bool>,
     /// Claves desconocidas (p. ej. `last_excel_path`) se conservan tal cual.
     #[serde(flatten)]
     pub extra: serde_json::Map<String, serde_json::Value>,

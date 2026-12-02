@@ -63,6 +63,7 @@ pub struct OmniTagApp {
     printers: Vec<String>,
     auto_print: bool,
     auto_shutdown: bool,
+    no_logo: bool,
     sumatra: Option<PathBuf>,
 
     dev_rx: Receiver<DeviceEvent>,
@@ -130,6 +131,7 @@ impl OmniTagApp {
         let mut app = OmniTagApp {
             auto_print: cfg.auto_print.unwrap_or(false),
             auto_shutdown: cfg.auto_shutdown.unwrap_or(false),
+            no_logo: cfg.no_logo.unwrap_or(false),
             cfg,
             cfg_path,
             excel: None,
@@ -208,6 +210,9 @@ impl OmniTagApp {
     }
 
     fn logo(&mut self) -> Option<RgbaImage> {
+        if self.no_logo {
+            return None;
+        }
         let path = self.logo_path.trim().to_string();
         if self
             .logo_cache
@@ -786,6 +791,11 @@ impl OmniTagApp {
         {
             self.cfg.auto_print = Some(self.auto_print);
             self.save_config();
+        }
+        if widgets::toggle_row(ui, &mut self.no_logo, "Sin Logo", INFO, TEXT_SECONDARY).changed() {
+            self.cfg.no_logo = Some(self.no_logo);
+            self.save_config();
+            self.preview_due = Some(Instant::now());
         }
         if widgets::toggle_row(
             ui,
