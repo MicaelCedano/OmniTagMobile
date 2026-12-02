@@ -525,7 +525,11 @@ impl OmniTagApp {
                     }
                 },
                 UpdateMsg::Progress(p) => self.update = UpdateState::Downloading(p),
-                UpdateMsg::Downloaded(path) => self.update = UpdateState::Ready(path),
+                UpdateMsg::Downloaded(path) => {
+                    // Descargada: se instala y la app se reinicia sola con la versión nueva.
+                    self.update = UpdateState::Ready(path);
+                    self.install_update();
+                }
                 UpdateMsg::DownloadFailed(e) => {
                     self.update = UpdateState::Idle;
                     self.error(
@@ -581,6 +585,14 @@ impl OmniTagApp {
             });
             if let UpdateState::Downloading(p) = self.update {
                 ui.add_space(6.0);
+                ui.label(
+                    RichText::new(format!(
+                        "Descargando actualización… {}%. La app se reiniciará sola al terminar.",
+                        (p * 100.0) as u32
+                    ))
+                    .size(12.0)
+                    .color(TEXT_SECONDARY),
+                );
                 ui.add(egui::ProgressBar::new(p).desired_height(5.0).fill(ACCENT));
             }
         });
@@ -1149,7 +1161,7 @@ impl OmniTagApp {
                     ui.add_space(10.0);
                     ui.horizontal(|ui| {
                         let label = if info.exe_url.is_some() {
-                            "Descargar e instalar"
+                            "Actualizar ahora"
                         } else {
                             "Abrir página de descarga"
                         };

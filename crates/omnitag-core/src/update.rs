@@ -71,10 +71,21 @@ pub fn check_release(
     ) {
         return Ok(None);
     }
+    // Preferir OmniTagMobile.exe; si no, el primer .exe.
     let exe = rel
         .assets
         .iter()
-        .find(|a| a.name.to_lowercase().ends_with(".exe"));
+        .find(|a| a.name.eq_ignore_ascii_case("OmniTagMobile.exe"))
+        .or_else(|| {
+            rel.assets
+                .iter()
+                .find(|a| a.name.to_lowercase().ends_with(".exe"))
+        });
+    // Release recién creada cuyo .exe todavía se está compilando: aún no se
+    // ofrece (se volverá a mirar en la próxima consulta).
+    if exe.is_none() {
+        return Ok(None);
+    }
     Ok(Some(UpdateInfo {
         version_tag: tag,
         changelog: rel.body.unwrap_or_default(),
@@ -108,5 +119,11 @@ mod tests {
         assert_eq!(info.exe_url.as_deref(), Some("u2"));
         assert_eq!(info.version_tag, "v5.1.0");
         assert!(check_release(json, "v5.1.0").unwrap().is_none());
+    }
+
+    #[test]
+    fn sin_exe_no_se_ofrece() {
+        let json = r#"{"tag_name":"v5.1.0","body":"","html_url":"https://x","assets":[]}"#;
+        assert!(check_release(json, "v5.0.0").unwrap().is_none());
     }
 }
