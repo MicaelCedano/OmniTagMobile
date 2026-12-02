@@ -1,0 +1,21 @@
+[package]
+name = "omnitag-core"
+description = "Lógica de negocio de OmniTag Mobile: modelos, etiquetas, Excel y configuración."
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+license.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+calamine = "0.39"
+rust_xlsxwriter = "0.105"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "bmp", "ico", "webp"] }
+ab_glyph = "0.2"
+flate2 = "1"
+thiserror = "2"
+regex = "1"
+
+[dev-dependencies]
+tempfile = "3"
