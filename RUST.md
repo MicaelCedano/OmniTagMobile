@@ -17,8 +17,10 @@ trabajo de la versión 4.x (Python) y es compatible con sus archivos:
 ## Mejoras
 
 - **Un solo `OmniTagMobile.exe`** sin Python, sin `updater.exe` y con `adb` incluido. Arranca al instante.
-- **Etiqueta idéntica** a la de 4.x (verificada píxel a píxel), y ahora la vista previa, el PDF y la
-  impresión salen del mismo dibujo. El PDF y la impresión van a 600 DPI (antes 300).
+- **Etiqueta igual a la que imprimía 4.x**, y ahora la vista previa, el PDF y la impresión salen del
+  mismo diseño. El código de barras ocupa todo el ancho (módulos de ~0.5 mm), va en vectorial en el PDF
+  y, al imprimir sin SumatraPDF, se dibuja a la resolución nativa de la impresora con barras en puntos
+  enteros, así cualquier lector lo lee. Comprobar: `cargo run -p omnitag-core --example verify_barcode -- carpeta IMEI`.
 - **Colores en el modelo**: ya no se rompen nombres como "Redmi" o "Motorola" al quitar colores.
 - **Android sin autorizar**: ahora avisa "Permitir depuración por USB" (antes no se detectaba).
 - **iPhone olvidado** (se restableció o se quitó la confianza): se vuelve a emparejar solo.

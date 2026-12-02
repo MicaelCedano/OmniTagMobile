@@ -392,11 +392,14 @@ impl OmniTagApp {
 
     // ---------- etiqueta ----------
 
-    fn render_print_pdf(&mut self) -> (image::RgbImage, Vec<u8>) {
+    /// PDF de la etiqueta: texto y logo a 600 DPI y las barras del código en
+    /// vectorial, para que la impresora las trace nítidas a su resolución.
+    fn render_print_pdf(&mut self) -> Vec<u8> {
         let logo = self.logo();
-        let img = label::render_label(&self.label_data(), logo.as_ref(), PRINT_DPI);
-        let bytes = pdf::image_to_pdf(&img, label::LABEL_WIDTH_IN, label::LABEL_HEIGHT_IN);
-        (img, bytes)
+        let data = self.label_data();
+        let img = label::render_label_opts(&data, logo.as_ref(), PRINT_DPI, false);
+        let bars = label::barcode_bars_pt(&data, logo.as_ref());
+        pdf::image_to_pdf_with_bars(&img, label::LABEL_WIDTH_IN, label::LABEL_HEIGHT_IN, &bars)
     }
 
     fn save_pdf(&mut self) {
@@ -413,7 +416,7 @@ impl OmniTagApp {
         else {
             return;
         };
-        let (_, bytes) = self.render_print_pdf();
+        let bytes = self.render_print_pdf();
         match std::fs::write(with_ext(dest, "pdf"), bytes) {
             Ok(()) => self.info("Guardado", "Etiqueta guardada exitosamente."),
             Err(e) => self.error("Error", format!("No se pudo guardar:\n{e}")),
@@ -421,7 +424,9 @@ impl OmniTagApp {
     }
 
     fn print(&mut self) {
-        let (img, bytes) = self.render_print_pdf();
+        let bytes = self.render_print_pdf();
+        let (data, logo) = (self.label_data(), self.logo());
+        let render = |dpi: f32| label::render_label(&data, logo.as_ref(), dpi);
         let tmp = tempfile::Builder::new()
             .prefix("etiqueta_omni_")
             .suffix(".pdf")
@@ -436,7 +441,7 @@ impl OmniTagApp {
         };
         self.cfg.selected_printer = Some(self.printer.clone());
         self.save_config();
-        match printing::print_label(&tmp, &img, &self.printer, self.sumatra.as_deref()) {
+        match printing::print_label(&tmp, &render, &self.printer, self.sumatra.as_deref()) {
             Ok(()) => self.toast(format!("Enviado a {}", self.printer)),
             Err(e) => self.error("Error Impresión", format!("No se pudo imprimir:\n{e}")),
         }

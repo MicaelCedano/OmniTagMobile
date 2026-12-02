@@ -66,10 +66,12 @@ pub fn detect_sumatra() -> Option<PathBuf> {
     })
 }
 
-/// Imprime la etiqueta. `pdf` es el PDF ya generado; `img` la imagen a 600 DPI.
+/// Imprime la etiqueta. `pdf` es el PDF ya generado; `render` dibuja la etiqueta
+/// al DPI que se le pida (la impresión GDI la dibuja a la resolución nativa de la
+/// impresora para que cada barra caiga en puntos enteros).
 pub fn print_label(
     pdf: &Path,
-    img: &RgbImage,
+    render: &dyn Fn(f32) -> RgbImage,
     printer: &str,
     sumatra: Option<&Path>,
 ) -> Result<(), String> {
@@ -87,7 +89,7 @@ pub fn print_label(
                 .map(|_| ())
                 .map_err(|e| format!("SumatraPDF: {e}"));
         }
-        match platform::print_image_gdi(img, named(printer)) {
+        match platform::print_image_gdi(render, named(printer)) {
             Ok(()) => Ok(()),
             Err(gdi_err) => {
                 platform::shell_print(pdf, named(printer)).map_err(|e| format!("{gdi_err}; {e}"))
@@ -96,7 +98,7 @@ pub fn print_label(
     }
     #[cfg(not(windows))]
     {
-        let _ = (img, sumatra);
+        let _ = (render, sumatra);
         let mut cmd = Command::new(if cfg!(target_os = "macos") {
             "lpr"
         } else {
@@ -155,7 +157,7 @@ mod platform {
     use windows::core::{PCWSTR, PWSTR};
     use windows::Win32::Graphics::Gdi::{
         CreateDCW, DeleteDC, GetDeviceCaps, StretchDIBits, BITMAPINFO, BITMAPINFOHEADER, BI_RGB,
-        DIB_RGB_COLORS, HORZRES, SRCCOPY, VERTRES,
+        DIB_RGB_COLORS, LOGPIXELSX, LOGPIXELSY, PHYSICALOFFSETX, PHYSICALOFFSETY, SRCCOPY,
     };
     use windows::Win32::Graphics::Printing::{
         EnumPrintersW, GetDefaultPrinterW, PRINTER_ENUM_CONNECTIONS, PRINTER_ENUM_LOCAL,
@@ -215,30 +217,40 @@ mod platform {
         }
     }
 
-    /// Impresión GDI directa de la imagen ocupando el área imprimible.
-    pub fn print_image_gdi(img: &RgbImage, printer: Option<&str>) -> Result<(), String> {
+    /// Impresión GDI directa: la etiqueta se dibuja a la resolución nativa de la
+    /// impresora y se envía 1:1 (sin reescalar) colocada sobre la hoja de 4x3".
+    pub fn print_image_gdi(
+        render: &dyn Fn(f32) -> RgbImage,
+        printer: Option<&str>,
+    ) -> Result<(), String> {
         let printer = match printer {
             Some(p) => p.to_string(),
             None => default_printer().ok_or("No hay impresora predeterminada")?,
         };
-        let (w, h) = img.dimensions();
-        // DIB de 24 bits: BGR y filas alineadas a 4 bytes.
-        let stride = ((w * 3 + 3) & !3) as usize;
-        let mut bits = vec![255u8; stride * h as usize];
-        for (x, y, p) in img.enumerate_pixels() {
-            let o = y as usize * stride + x as usize * 3;
-            bits[o] = p.0[2];
-            bits[o + 1] = p.0[1];
-            bits[o + 2] = p.0[0];
-        }
         unsafe {
             let name = wide(&printer);
             let hdc = CreateDCW(PCWSTR::null(), PCWSTR(name.as_ptr()), PCWSTR::null(), None);
             if hdc.is_invalid() {
                 return Err(format!("No se pudo abrir la impresora \"{printer}\""));
             }
-            let pw = GetDeviceCaps(Some(hdc), HORZRES);
-            let ph = GetDeviceCaps(Some(hdc), VERTRES);
+            let dpi_x = GetDeviceCaps(Some(hdc), LOGPIXELSX).clamp(72, 2400);
+            let dpi_y = GetDeviceCaps(Some(hdc), LOGPIXELSY).clamp(72, 2400);
+            let off_x = GetDeviceCaps(Some(hdc), PHYSICALOFFSETX);
+            let off_y = GetDeviceCaps(Some(hdc), PHYSICALOFFSETY);
+            let img = render(dpi_x as f32);
+            let (w, h) = img.dimensions();
+            // Destino en puntos de la impresora (la altura se ajusta si el DPI vertical difiere).
+            let dest_w = w as i32;
+            let dest_h = (h as f32 * dpi_y as f32 / dpi_x as f32).round() as i32;
+            // DIB de 24 bits: BGR y filas alineadas a 4 bytes.
+            let stride = ((w * 3 + 3) & !3) as usize;
+            let mut bits = vec![255u8; stride * h as usize];
+            for (x, y, p) in img.enumerate_pixels() {
+                let o = y as usize * stride + x as usize * 3;
+                bits[o] = p.0[2];
+                bits[o + 1] = p.0[1];
+                bits[o + 2] = p.0[0];
+            }
             let doc_name = wide("OmniTag Label");
             let doc = DOCINFOW {
                 cbSize: std::mem::size_of::<DOCINFOW>() as i32,
@@ -267,10 +279,10 @@ mod platform {
                 };
                 let lines = StretchDIBits(
                     hdc,
-                    0,
-                    0,
-                    pw,
-                    ph,
+                    -off_x,
+                    -off_y,
+                    dest_w,
+                    dest_h,
                     0,
                     0,
                     w as i32,

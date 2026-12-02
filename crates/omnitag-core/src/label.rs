@@ -103,18 +103,6 @@ pub fn load_logo(path: &Path) -> Option<RgbaImage> {
     image::open(path).ok().map(|i| i.to_rgba8())
 }
 
-/// Tamaño tipo `Image.thumbnail`: mantiene proporción y nunca agranda.
-fn thumbnail_size(w: u32, h: u32, max_w: u32, max_h: u32) -> (u32, u32) {
-    if w <= max_w && h <= max_h {
-        return (w, h);
-    }
-    let ratio = (max_w as f32 / w as f32).min(max_h as f32 / h as f32);
-    (
-        ((w as f32 * ratio).round() as u32).max(1),
-        ((h as f32 * ratio).round() as u32).max(1),
-    )
-}
-
 fn paste_rgba(dst: &mut RgbImage, src: &RgbaImage, x0: i64, y0: i64) {
     for (x, y, p) in src.enumerate_pixels() {
         let (dx, dy) = (x0 + x as i64, y0 + y as i64);
@@ -129,76 +117,217 @@ fn paste_rgba(dst: &mut RgbImage, src: &RgbaImage, x0: i64, y0: i64) {
     }
 }
 
+/// Rectángulo en puntos PDF (1/72"), origen arriba a la izquierda.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct RectPt {
+    pub x: f32,
+    pub y: f32,
+    pub w: f32,
+    pub h: f32,
+}
+
+// Geometría de la etiqueta IMPRESA en v4.x (ReportLab), en puntos.
+const W_PT: f32 = LABEL_WIDTH_IN * 72.0;
+const H_PT: f32 = LABEL_HEIGHT_IN * 72.0;
+const TOP_PT: f32 = 0.20 * 72.0;
+const SIDE_PT: f32 = 0.15 * 72.0;
+const GAP_PT: f32 = 0.1 * 72.0;
+const TEXT_PT: f32 = 12.0;
+const SN_PT: f32 = 9.0;
+
+/// Posiciones de la etiqueta en puntos, calculadas como la versión 4.x al imprimir:
+/// el logo llena su recuadro y el código de barras ocupa todo el ancho útil
+/// (módulos de ~0.5 mm, que cualquier lector lee sin problema).
+struct Layout {
+    logo: Option<RectPt>,
+    /// (texto, línea base en pt, tamaño en pt)
+    lines: Vec<(String, f32, f32, bool)>,
+    /// Zona del código (incluye zonas silenciosas) y altura de las barras.
+    barcode: Option<(Vec<bool>, RectPt)>,
+}
+
+fn layout(data: &LabelData, logo: Option<&RgbaImage>) -> Layout {
+    let spec = BarcodeSpec::default();
+    let mut t = TOP_PT;
+    let mut out = Layout {
+        logo: None,
+        lines: Vec::new(),
+        barcode: None,
+    };
+
+    if let Some(logo) = logo.filter(|l| l.width() > 0 && l.height() > 0) {
+        let max_w = W_PT - 2.0 * SIDE_PT;
+        let max_h = 0.28 * H_PT;
+        let aspect = logo.height() as f32 / logo.width() as f32;
+        let (mut w, mut h) = (max_w, max_w * aspect);
+        if h > max_h {
+            h = max_h;
+            w = h / aspect;
+        }
+        out.logo = Some(RectPt {
+            x: (W_PT - w) / 2.0,
+            y: t,
+            w,
+            h,
+        });
+        t += h + GAP_PT;
+    }
+
+    for (label, value) in [("Modelo", &data.model), ("IMEI", &data.imei)] {
+        if value.trim().is_empty() {
+            continue;
+        }
+        t += TEXT_PT;
+        out.lines
+            .push((format!("{label}: {value}"), t, TEXT_PT, true));
+        t += 4.0;
+    }
+
+    if !data.imei.is_empty() {
+        if let Ok(modules) = barcode::encode_modules(&data.imei) {
+            t += GAP_PT;
+            // Igual que v4.x: la imagen de python-barcode (zona silenciosa incluida)
+            // se ajusta al ancho útil y conserva su proporción.
+            let width_mm = 2.0 * spec.quiet_zone_mm + modules.len() as f32 * spec.module_width_mm;
+            let height_mm = 2.0 * spec.margin_mm + spec.module_height_mm;
+            let w = W_PT - 2.0 * SIDE_PT;
+            let h = w * height_mm / width_mm;
+            out.barcode = Some((
+                modules,
+                RectPt {
+                    x: SIDE_PT,
+                    y: t,
+                    w,
+                    h,
+                },
+            ));
+            t += h + 3.0 + SN_PT;
+            if t <= H_PT - 2.0 {
+                out.lines.push((data.imei.clone(), t, SN_PT, false));
+            }
+        }
+    }
+    out
+}
+
+/// Barras del código en puntos (para el PDF vectorial).
+pub fn barcode_bars_pt(data: &LabelData, logo: Option<&RgbaImage>) -> Vec<RectPt> {
+    let Some((modules, area)) = layout(data, logo).barcode else {
+        return Vec::new();
+    };
+    let spec = BarcodeSpec::default();
+    let total_mm = 2.0 * spec.quiet_zone_mm + modules.len() as f32 * spec.module_width_mm;
+    let pt_per_mm = area.w / total_mm;
+    let module = spec.module_width_mm * pt_per_mm;
+    let x0 = area.x + spec.quiet_zone_mm * pt_per_mm;
+    let y = area.y + spec.margin_mm * pt_per_mm;
+    let h = spec.module_height_mm * pt_per_mm;
+    runs(&modules)
+        .map(|(start, len)| RectPt {
+            x: x0 + start as f32 * module,
+            y,
+            w: len as f32 * module,
+            h,
+        })
+        .collect()
+}
+
+/// Rachas de barras: (módulo inicial, ancho en módulos).
+fn runs(modules: &[bool]) -> impl Iterator<Item = (usize, usize)> + '_ {
+    let mut i = 0;
+    std::iter::from_fn(move || {
+        while i < modules.len() && !modules[i] {
+            i += 1;
+        }
+        if i >= modules.len() {
+            return None;
+        }
+        let start = i;
+        while i < modules.len() && modules[i] {
+            i += 1;
+        }
+        Some((start, i - start))
+    })
+}
+
 /// Renderiza la etiqueta completa al DPI indicado.
+///
+/// Las barras se alinean a píxeles enteros (todas las barras de un mismo ancho
+/// miden exactamente lo mismo), así se imprimen nítidas a cualquier resolución.
 pub fn render_label(data: &LabelData, logo: Option<&RgbaImage>, dpi: f32) -> RgbImage {
-    let s = dpi / 300.0; // factor respecto al diseño original a 300 DPI
-    let width = (LABEL_WIDTH_IN * dpi) as u32;
-    let height = (LABEL_HEIGHT_IN * dpi) as u32;
-    let top_margin = (0.20 * dpi) as i64;
-    let side_margin = (0.15 * dpi) as u32;
+    render_label_opts(data, logo, dpi, true)
+}
+
+/// Igual que [`render_label`] pero permite omitir las barras (el PDF las dibuja en vectorial).
+pub fn render_label_opts(
+    data: &LabelData,
+    logo: Option<&RgbaImage>,
+    dpi: f32,
+    bars: bool,
+) -> RgbImage {
+    let k = dpi / 72.0;
+    let width = (LABEL_WIDTH_IN * dpi).round() as u32;
+    let height = (LABEL_HEIGHT_IN * dpi).round() as u32;
     let mut img = RgbImage::from_pixel(width, height, Rgb([255, 255, 255]));
+    let lay = layout(data, logo);
 
-    let bold_px = ((12.0 * dpi / 72.0) as u32) as f32;
-    let regular_px = ((9.0 * dpi / 72.0) as u32) as f32;
-    let mut y = top_margin;
-
-    // 1. Logo
-    if let Some(logo) = logo {
-        // El tamaño se calcula en el diseño de referencia (300 DPI) y se escala,
-        // así el logo mide lo mismo en la vista previa, el PDF y la impresión.
-        let (ref_w, ref_h) = (LABEL_WIDTH_IN * 300.0, LABEL_HEIGHT_IN * 300.0);
-        let max_w = (ref_w - 2.0 * (0.15 * 300.0)) as u32;
-        let max_h = (0.28 * ref_h) as u32;
-        let (bw, bh) = thumbnail_size(logo.width(), logo.height(), max_w, max_h);
+    if let (Some(r), Some(logo)) = (lay.logo, logo) {
         let (tw, th) = (
-            ((bw as f32 * s).round() as u32).max(1),
-            ((bh as f32 * s).round() as u32).max(1),
+            ((r.w * k).round() as u32).max(1),
+            ((r.h * k).round() as u32).max(1),
         );
         let resized = if (tw, th) == logo.dimensions() {
             logo.clone()
         } else {
             imageops::resize(logo, tw, th, imageops::FilterType::Lanczos3)
         };
-        let x = (width as i64 - tw as i64) / 2;
-        paste_rgba(&mut img, &resized, x, y);
-        y += th as i64 + (0.1 * dpi) as i64;
+        paste_rgba(
+            &mut img,
+            &resized,
+            (width as i64 - tw as i64) / 2,
+            (r.y * k).round() as i64,
+        );
     }
 
-    // 2. Texto
-    for (label, value) in [("Modelo", &data.model), ("IMEI", &data.imei)] {
-        if value.trim().is_empty() {
-            continue;
-        }
-        let text = format!("{label}: {value}");
-        let tw = text_width(&FONT_BOLD, bold_px, &text);
-        let x = ((width as f32 - tw) / 2.0).floor();
-        draw_text(&mut img, &FONT_BOLD, bold_px, x, y as f32, &text);
-        y += bold_px as i64 + (4.0 * s).round() as i64;
+    for (text, baseline, size_pt, bold) in &lay.lines {
+        let font: &FontRef<'static> = if *bold { &FONT_BOLD } else { &FONT_REGULAR };
+        let size_px = size_pt * k;
+        let tw = text_width(font, size_px, text);
+        let ascent = font.as_scaled(px_scale(font, size_px)).ascent();
+        let x = ((width as f32 - tw) / 2.0).round();
+        draw_text(&mut img, font, size_px, x, baseline * k - ascent, text);
     }
 
-    // 3. Código de barras + número
-    if !data.imei.is_empty() {
-        if let Ok(bc) = barcode::render(&data.imei, BarcodeSpec::default(), dpi) {
-            y += (0.1 * dpi) as i64;
-            let max_w = width - 2 * side_margin;
-            let bc = if bc.width() > max_w {
-                let ratio = max_w as f32 / bc.width() as f32;
-                let nh = (bc.height() as f32 * ratio) as u32;
-                imageops::resize(&bc, max_w, nh, imageops::FilterType::Lanczos3)
-            } else {
-                bc
-            };
-            let x0 = (width as i64 - bc.width() as i64) / 2;
-            for (x, by, p) in bc.enumerate_pixels() {
-                let (dx, dy) = (x0 + x as i64, y + by as i64);
-                if dx >= 0 && dy >= 0 && (dx as u32) < width && (dy as u32) < height {
-                    img.put_pixel(dx as u32, dy as u32, Rgb([p.0[0]; 3]));
+    if bars {
+        if let Some((modules, area)) = &lay.barcode {
+            let spec = BarcodeSpec::default();
+            let total_units =
+                modules.len() as f32 + 2.0 * spec.quiet_zone_mm / spec.module_width_mm;
+            // Ancho de módulo entero en píxeles (como hace una impresora térmica).
+            let ideal = area.w * k / total_units;
+            // Se redondea al entero más cercano mientras las barras quepan en el ancho útil
+            // (la zona silenciosa sigue siendo de más de 10 módulos).
+            let mut module_px = if ideal >= 2.0 { ideal.round() } else { ideal }.max(1.0);
+            while module_px > 2.0 && modules.len() as f32 * module_px > area.w * k * 0.9 {
+                module_px -= 1.0;
+            }
+            let bars_w = modules.len() as f32 * module_px;
+            let x0 = ((width as f32 - bars_w) / 2.0).round();
+            let pt_per_mm =
+                area.w / (2.0 * spec.quiet_zone_mm + modules.len() as f32 * spec.module_width_mm);
+            let y0 = ((area.y + spec.margin_mm * pt_per_mm) * k).round() as u32;
+            let y1 = (((area.y + (spec.margin_mm + spec.module_height_mm) * pt_per_mm) * k).round()
+                as u32)
+                .min(height);
+            for (start, len) in runs(modules) {
+                let xa = (x0 + start as f32 * module_px).round() as u32;
+                let xb = ((x0 + (start + len) as f32 * module_px).round() as u32).min(width);
+                for y in y0..y1 {
+                    for x in xa..xb {
+                        img.put_pixel(x, y, Rgb([0, 0, 0]));
+                    }
                 }
             }
-            y += bc.height() as i64 + (0.03 * dpi) as i64;
-            let tw = text_width(&FONT_REGULAR, regular_px, &data.imei);
-            let x = ((width as f32 - tw) / 2.0).floor();
-            draw_text(&mut img, &FONT_REGULAR, regular_px, x, y as f32, &data.imei);
         }
     }
     img
@@ -232,32 +361,58 @@ mod tests {
     }
 
     #[test]
-    fn logo_se_reduce_y_centra() {
-        let logo = RgbaImage::from_pixel(2000, 400, image::Rgba([255, 0, 0, 255]));
+    fn codigo_ocupa_el_ancho_con_modulos_enteros() {
+        let data = LabelData::from_inputs("iPhone 12 64GB", "352834619917681");
+        for dpi in [203.0_f32, 300.0, 600.0] {
+            let img = render_label(&data, None, dpi);
+            // Fila en mitad de las barras: medir anchos de barras.
+            let bars = barcode_bars_pt(&data, None);
+            let y = ((bars[0].y + bars[0].h / 2.0) * dpi / 72.0) as u32;
+            let row: Vec<bool> = (0..img.width())
+                .map(|x| img.get_pixel(x, y).0[0] < 128)
+                .collect();
+            let mut widths = Vec::new();
+            let mut i = 0;
+            while i < row.len() {
+                if row[i] {
+                    let s = i;
+                    while i < row.len() && row[i] {
+                        i += 1;
+                    }
+                    widths.push(i - s);
+                } else {
+                    i += 1;
+                }
+            }
+            let min = *widths.iter().min().unwrap();
+            assert!(
+                widths.iter().all(|w| w % min == 0),
+                "dpi {dpi}: anchos {widths:?}"
+            );
+            // módulo >= 0.45 mm (v4.x imprimía ~0.5 mm)
+            assert!(
+                min as f32 / dpi * 25.4 >= 0.45,
+                "dpi {dpi}: módulo de {min} px"
+            );
+            // el código ocupa más del 60% del ancho de la etiqueta
+            let first = row.iter().position(|b| *b).unwrap();
+            let last = row.iter().rposition(|b| *b).unwrap();
+            assert!(
+                (last - first) as f32 > img.width() as f32 * 0.6,
+                "dpi {dpi}: {} px",
+                last - first
+            );
+        }
+    }
+
+    #[test]
+    fn logo_llena_su_recuadro_y_se_centra() {
+        let logo = RgbaImage::from_pixel(200, 40, image::Rgba([255, 0, 0, 255]));
         let img = render_label(&LabelData::default(), Some(&logo), PREVIEW_DPI);
-        // 2000x400 -> cabe en 1110x252 => 1110x222, centrado en x=45..1155, y=60..282
+        // 200x40 -> 266.4pt de ancho (1110 px) x 53.3pt (222 px), desde y=60
         assert_eq!(img.get_pixel(600, 100).0, [255, 0, 0]);
+        assert_eq!(img.get_pixel(50, 100).0, [255, 0, 0]);
         assert_eq!(img.get_pixel(20, 100).0, [255, 255, 255]);
         assert_eq!(img.get_pixel(600, 300).0, [255, 255, 255]);
-    }
-
-    #[test]
-    fn logo_mide_lo_mismo_a_cualquier_dpi() {
-        // Logo pequeño (no se reduce): a 600 DPI debe ocupar el doble de píxeles.
-        let logo = RgbaImage::from_pixel(200, 100, image::Rgba([255, 0, 0, 255]));
-        let count = |dpi| {
-            render_label(&LabelData::default(), Some(&logo), dpi)
-                .pixels()
-                .filter(|p| p.0 == [255, 0, 0])
-                .count()
-        };
-        assert_eq!(count(PREVIEW_DPI), 200 * 100);
-        assert_eq!(count(PRINT_DPI), 400 * 200);
-    }
-
-    #[test]
-    fn thumbnail_no_agranda() {
-        assert_eq!(thumbnail_size(100, 50, 1110, 252), (100, 50));
-        assert_eq!(thumbnail_size(2000, 400, 1110, 252), (1110, 222));
     }
 }
