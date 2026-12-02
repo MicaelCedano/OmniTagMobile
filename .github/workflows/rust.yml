@@ -50,3 +50,6 @@ jobs:
         with:
           files: target/release/OmniTagMobile.exe
           generate_release_notes: true
+          # Tags como v5.1.0-beta.1 salen como pre-release: no se ofrecen como
+          # actualización automática (GitHub "latest" ignora las pre-releases).
+          prerelease: ${{ contains(github.ref_name, '-') }}

@@ -56,3 +56,18 @@ cada tag `v*`.
 
 La versión Python (`omnitag_mobile.py`) sigue en el repositorio hasta que la versión Rust se
 valide con equipos reales.
+
+## Actualización automática
+
+Cada copia de OmniTag Mobile (también las 4.x en Python) consulta al abrir, y cada 15 minutos,
+la última release publicada en GitHub. Si es más nueva, ofrece descargarla e instalarla.
+
+Para publicar una versión nueva:
+
+1. Sube el número en `Cargo.toml` (`[workspace.package] version`), por ejemplo `5.0.1`.
+2. Crea y sube el tag: `git tag v5.0.1 && git push origin v5.0.1`.
+3. El workflow compila `OmniTagMobile.exe` y lo publica en la release `v5.0.1`. Todas las
+   instalaciones lo verán como actualización.
+
+Un tag con guion (`v5.1.0-beta.1`) sale como pre-release: sirve para probar y no se ofrece
+como actualización automática.
