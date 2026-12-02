@@ -2317,7 +2317,7 @@ dependencies = [
 
 [[package]]
 name = "omnitag-app"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "arboard",
  "eframe",
@@ -2336,7 +2336,7 @@ dependencies = [
 
 [[package]]
 name = "omnitag-core"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "ab_glyph",
  "calamine",
@@ -2352,7 +2352,7 @@ dependencies = [
 
 [[package]]
 name = "omnitag-devices"
-version = "5.0.0"
+version = "5.0.1"
 dependencies = [
  "idevice",
  "omnitag-core",

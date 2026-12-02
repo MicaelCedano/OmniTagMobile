@@ -3,7 +3,7 @@ resolver = "2"
 members = ["crates/omnitag-core", "crates/omnitag-devices", "crates/omnitag-app"]
 
 [workspace.package]
-version = "5.0.0"
+version = "5.0.1"
 edition = "2021"
 authors = ["Micael Cedano"]
 license = "Proprietary"
