@@ -1281,7 +1281,14 @@ impl OmniTagApp {
                         .corner_radius(10)
                         .inner_margin(egui::Margin::symmetric(16, 10))
                         .show(ui, |ui| {
-                            ui.label(RichText::new(text.as_str()).color(TEXT_PRIMARY))
+                            // El aviso se ajusta al texto en una sola línea (antes el
+                            // área estrecha partía las palabras letra a letra).
+                            ui.add(
+                                egui::Label::new(
+                                    RichText::new(text.as_str()).size(14.0).color(TEXT_PRIMARY),
+                                )
+                                .extend(),
+                            )
                         });
                 });
         }
